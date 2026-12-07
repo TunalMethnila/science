@@ -1,0 +1,6 @@
+{
+  "name": "Sivali Junior Science Club",
+  "description": "Official portal for Sivali Junior Science Club featuring public events, student registration, and role-based Top Board and Committee governance.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

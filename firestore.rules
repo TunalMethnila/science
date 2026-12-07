@@ -1,0 +1,464 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidHashId(id) {
+      return id is string && id.size() == 64 && id.matches('^[a-f0-9]{64}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedInWithEmail() {
+      return request.auth != null
+        && request.auth.token.email is string
+        && request.auth.token.email.size() >= 3;
+    }
+
+    function isVerifiedUser() {
+      return isSignedInWithEmail();
+    }
+
+    function isVerifiedEmailUser() {
+      return isSignedInWithEmail()
+        && request.auth.token.email_verified == true;
+    }
+
+    function emailKey() {
+      return request.auth.token.email.lower().replace('[^a-z0-9_-]', '_');
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedEmailUser() && request.auth.token.email.lower() == 'tunalmethnila@gmail.com';
+    }
+
+    function hasMemberDoc() {
+      return isSignedInWithEmail() && exists(/databases/$(database)/documents/member_directory/$(emailKey()));
+    }
+
+    function memberData() {
+      return get(/databases/$(database)/documents/member_directory/$(emailKey())).data;
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (hasMemberDoc() && memberData().tier == 'admin');
+    }
+
+    function isTopBoardOrAdmin() {
+      return isAdmin() || (hasMemberDoc() && memberData().tier == 'top-board');
+    }
+
+    function isTreasurerOrAdmin() {
+      return isAdmin() || (hasMemberDoc() && memberData().tier == 'top-board' && memberData().role == 'Treasurer');
+    }
+
+    function isClubMember() {
+      return isAdmin() || hasMemberDoc();
+    }
+
+    function isValidSiteConfig(data) {
+      return data.keys().hasAll(['introHeading', 'introParagraphs', 'teachersInCharge', 'officers', 'updatedAt', 'updatedByUid'])
+        && data.keys().hasOnly([
+          'heroBadge',
+          'heroTitle',
+          'heroSubtitle',
+          'introHeading',
+          'introParagraphs',
+          'pillars',
+          'pastHighlights',
+          'hideDefaultUpcoming',
+          'teachersInCharge',
+          'officers',
+          'updatedAt',
+          'updatedByUid'
+        ])
+        && (!('heroBadge' in data) || (data.heroBadge is string && data.heroBadge.size() >= 1 && data.heroBadge.size() <= 100))
+        && (!('heroTitle' in data) || (data.heroTitle is string && data.heroTitle.size() >= 1 && data.heroTitle.size() <= 120))
+        && (!('heroSubtitle' in data) || (data.heroSubtitle is string && data.heroSubtitle.size() >= 1 && data.heroSubtitle.size() <= 320))
+        && data.introHeading is string && data.introHeading.size() >= 1 && data.introHeading.size() <= 120
+        && data.introParagraphs is list && data.introParagraphs.size() <= 12
+        && (data.introParagraphs.size() == 0 || data.introParagraphs[0] is string)
+        && (!('pillars' in data) || (data.pillars is list && data.pillars.size() <= 8 && (data.pillars.size() == 0 || data.pillars[0] is map)))
+        && (!('pastHighlights' in data) || (data.pastHighlights is list && data.pastHighlights.size() <= 10 && (data.pastHighlights.size() == 0 || data.pastHighlights[0] is map)))
+        && (!('hideDefaultUpcoming' in data) || data.hideDefaultUpcoming is bool)
+        && data.teachersInCharge is list && data.teachersInCharge.size() <= 20
+        && (data.teachersInCharge.size() == 0 || data.teachersInCharge[0] is map)
+        && data.officers is list && data.officers.size() <= 30
+        && (data.officers.size() == 0 || data.officers[0] is map)
+        && data.updatedAt is timestamp
+        && data.updatedByUid is string && data.updatedByUid.size() <= 128;
+    }
+
+    function isValidMemberEntry(data) {
+      return data.keys().hasAll(['name', 'email', 'role', 'tier', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'email', 'role', 'tier', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.role is string && data.role.size() >= 1 && data.role.size() <= 60
+        && data.tier in ['admin', 'top-board', 'committee']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidClubEvent(data) {
+      return data.keys().hasAll(['title', 'date', 'category', 'status', 'place', 'description', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'date', 'category', 'status', 'place', 'description', 'imageUrl', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.date is string && data.date.size() <= 20 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.category in ['upcoming', 'past', 'announcement']
+        && data.status in ['scheduled', 'completed', 'cancelled']
+        && data.place is string && data.place.size() <= 120
+        && data.description is string && data.description.size() <= 600
+        && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 250000))
+        && data.createdByUid is string && data.createdByUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPendingProject(data) {
+      return data.keys().hasAll(['name', 'date', 'place', 'permission', 'ownerUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'date', 'place', 'permission', 'ownerUid', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 140
+        && data.date is string && data.date.size() <= 20 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.place is string && data.place.size() <= 120
+        && data.permission in ['approved', 'pending', 'denied']
+        && data.ownerUid is string && data.ownerUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCompletedProject(data) {
+      return data.keys().hasAll(['name', 'date', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'date', 'summary', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 140
+        && data.date is string && data.date.size() <= 20 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && (!('summary' in data) || (data.summary is string && data.summary.size() <= 400))
+        && data.createdByUid is string && data.createdByUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCompletedPhoto(data) {
+      return data.keys().hasAll(['dataUrl', 'caption', 'uploadedByUid', 'createdAt'])
+        && data.keys().hasOnly(['dataUrl', 'caption', 'uploadedByUid', 'createdAt'])
+        && data.dataUrl is string && data.dataUrl.size() >= 10 && data.dataUrl.size() <= 450000
+        && data.caption is string && data.caption.size() <= 160
+        && data.uploadedByUid is string && data.uploadedByUid.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidBudgetEntry(data) {
+      return data.keys().hasAll(['date', 'type', 'amount', 'description', 'updatedBy', 'updatedByUid', 'createdAt'])
+        && data.keys().hasOnly(['date', 'type', 'amount', 'description', 'category', 'updatedBy', 'updatedByUid', 'createdAt'])
+        && data.date is string && data.date.size() <= 20 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.type in ['add', 'remove']
+        && data.amount is number && data.amount > 0 && data.amount <= 100000000
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 200
+        && (!('category' in data) || (data.category is string && data.category.size() <= 60))
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 100
+        && data.updatedByUid is string && data.updatedByUid.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidRegistration(data) {
+      return data.keys().hasAll(['refNumber', 'fullName', 'grade', 'contact', 'interest', 'guardianConsent', 'status', 'hashId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['refNumber', 'fullName', 'grade', 'contact', 'interest', 'motivation', 'guardianConsent', 'status', 'reviewNote', 'reviewedBy', 'hashId', 'createdAt', 'updatedAt'])
+        && data.refNumber is string && data.refNumber.size() <= 24 && data.refNumber.matches('^SJSC-\\d{4}-[A-Z0-9]{4,8}$')
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100
+        && data.grade is string && data.grade.size() >= 1 && data.grade.size() <= 40
+        && data.contact is string && data.contact.size() >= 4 && data.contact.size() <= 120
+        && data.interest is string && data.interest.size() >= 2 && data.interest.size() <= 80
+        && (!('motivation' in data) || (data.motivation is string && data.motivation.size() <= 600))
+        && data.guardianConsent is bool
+        && data.status in ['pending', 'approved', 'rejected']
+        && (!('reviewNote' in data) || (data.reviewNote is string && data.reviewNote.size() <= 300))
+        && (!('reviewedBy' in data) || (data.reviewedBy is string && data.reviewedBy.size() <= 100))
+        && data.hashId is string && data.hashId.size() == 64 && data.hashId.matches('^[a-f0-9]{64}$')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRegistrationHash(data) {
+      return data.keys().hasAll(['refNumber', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['refNumber', 'status', 'createdAt', 'updatedAt'])
+        && data.refNumber is string && data.refNumber.size() <= 24 && data.refNumber.matches('^SJSC-\\d{4}-[A-Z0-9]{4,8}$')
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidActivityLog(data) {
+      return data.keys().hasAll(['action', 'targetType', 'targetSummary', 'actorName', 'actorRole', 'actorUid', 'createdAt'])
+        && data.keys().hasOnly(['action', 'targetType', 'targetSummary', 'actorName', 'actorRole', 'actorUid', 'createdAt'])
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 80
+        && data.targetType is string && data.targetType.size() >= 1 && data.targetType.size() <= 50
+        && data.targetSummary is string && data.targetSummary.size() >= 1 && data.targetSummary.size() <= 220
+        && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 100
+        && data.actorRole is string && data.actorRole.size() >= 1 && data.actorRole.size() <= 60
+        && data.actorUid is string && data.actorUid.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidLoginAlias(data) {
+      return data.keys().hasAll(['authEmail', 'updatedAt'])
+        && data.keys().hasOnly(['authEmail', 'updatedAt'])
+        && data.authEmail is string && data.authEmail.size() >= 5 && data.authEmail.size() <= 160
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuthBootstrap(data) {
+      return data.keys().hasAll(['claimed', 'claimedByUid', 'claimedAt'])
+        && data.keys().hasOnly(['claimed', 'claimedByUid', 'claimedAt'])
+        && data.claimed is bool && data.claimed == true
+        && data.claimedByUid is string && data.claimedByUid.size() >= 1 && data.claimedByUid.size() <= 128
+        && data.claimedAt is timestamp;
+    }
+
+    // 1. Public Site Config (Intro, Teachers-in-Charge, Public Officers)
+    match /site_config/{configId} {
+      allow get: if isValidId(configId);
+      allow list: if false;
+      allow create: if isVerifiedUser() && isValidId(configId) && isValidSiteConfig(incoming())
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isVerifiedUser() && isValidId(configId) && isValidSiteConfig(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'heroBadge',
+          'heroTitle',
+          'heroSubtitle',
+          'introHeading',
+          'introParagraphs',
+          'pillars',
+          'pastHighlights',
+          'hideDefaultUpcoming',
+          'teachersInCharge',
+          'officers',
+          'updatedAt',
+          'updatedByUid'
+        ])
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow delete: if false;
+    }
+
+    // 2. Authorized Member Directory (PII Isolated)
+    match /member_directory/{memberKey} {
+      allow get: if isVerifiedUser() && isValidId(memberKey) && (memberKey == emailKey() || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() && isValidId(memberKey) && isValidMemberEntry(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            memberKey == 'admin_sivali_club'
+            && request.auth.token.email.lower() == 'admin@sivali.club'
+            && incoming().email.lower() == 'admin@sivali.club'
+            && incoming().tier == 'admin'
+            && incoming().role == 'Admin'
+            && !exists(/databases/$(database)/documents/auth_bootstrap/admin)
+            && existsAfter(/databases/$(database)/documents/auth_bootstrap/admin)
+          )
+        );
+      allow update: if isVerifiedUser() && isValidId(memberKey) && isValidMemberEntry(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'role', 'tier', 'updatedAt'])
+        && isAdmin();
+      allow delete: if isVerifiedUser() && isValidId(memberKey) && isAdmin();
+    }
+
+    // 3. Public Club Events & Announcements
+    match /events/{eventId} {
+      allow get: if isValidId(eventId);
+      allow list: if true;
+      allow create: if isVerifiedUser() && isValidId(eventId) && isValidClubEvent(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isTopBoardOrAdmin();
+      allow update: if isVerifiedUser() && isValidId(eventId) && isValidClubEvent(incoming())
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'date', 'category', 'status', 'place', 'description', 'imageUrl', 'updatedAt'])
+        && isTopBoardOrAdmin();
+      allow delete: if isVerifiedUser() && isValidId(eventId) && isTopBoardOrAdmin();
+    }
+
+    // 4. Internal Pending Projects
+    match /pending_projects/{projectId} {
+      allow get: if isValidId(projectId) && isClubMember();
+      allow list: if isClubMember();
+      allow create: if isVerifiedUser() && isValidId(projectId) && isValidPendingProject(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isTopBoardOrAdmin();
+      allow update: if isVerifiedUser() && isValidId(projectId) && isValidPendingProject(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'date', 'place', 'permission', 'updatedAt'])
+        && isTopBoardOrAdmin();
+      allow delete: if isVerifiedUser() && isValidId(projectId) && isTopBoardOrAdmin();
+    }
+
+    // 5. Completed Projects & Subcollection Photos
+    match /completed_projects/{projectId} {
+      allow get: if isValidId(projectId);
+      allow list: if true;
+      allow create: if isVerifiedUser() && isValidId(projectId) && isValidCompletedProject(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isTopBoardOrAdmin();
+      allow update: if isVerifiedUser() && isValidId(projectId) && isValidCompletedProject(incoming())
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'date', 'summary', 'updatedAt'])
+        && isTopBoardOrAdmin();
+      allow delete: if isVerifiedUser() && isValidId(projectId) && isTopBoardOrAdmin();
+
+      match /photos/{photoId} {
+        allow get: if isValidId(projectId) && isValidId(photoId);
+        allow list: if isValidId(projectId);
+        allow create: if isVerifiedUser() && isValidId(projectId) && isValidId(photoId)
+          && isValidCompletedPhoto(incoming())
+          && incoming().uploadedByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && isTopBoardOrAdmin()
+          && exists(/databases/$(database)/documents/completed_projects/$(projectId));
+        allow update: if false;
+        allow delete: if isVerifiedUser() && isValidId(projectId) && isValidId(photoId) && isTopBoardOrAdmin();
+      }
+    }
+
+    // 6. Club Budget Ledger
+    match /budget_entries/{entryId} {
+      allow get: if isValidId(entryId) && isClubMember();
+      allow list: if isClubMember();
+      allow create: if isVerifiedUser() && isValidId(entryId) && isValidBudgetEntry(incoming())
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && isTreasurerOrAdmin();
+      allow update: if isVerifiedUser() && isValidId(entryId) && isValidBudgetEntry(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().diff(existing()).affectedKeys().hasOnly(['date', 'type', 'amount', 'description', 'category', 'updatedBy', 'updatedByUid'])
+        && isTreasurerOrAdmin();
+      allow delete: if isVerifiedUser() && isValidId(entryId) && isTreasurerOrAdmin();
+    }
+
+    // 7. Student Registrations (Admin-Only PII) & Privacy-Safe Deduplication Hashes
+    match /registrations/{regId} {
+      allow get: if isValidId(regId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(regId)
+        && isValidRegistration(incoming())
+        && incoming().status == 'pending'
+        && incoming().guardianConsent == true
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && !('reviewNote' in incoming())
+        && !('reviewedBy' in incoming())
+        && existsAfter(/databases/$(database)/documents/registration_hashes/$(incoming().hashId));
+      allow update: if isVerifiedUser() && isValidId(regId) && isValidRegistration(incoming())
+        && incoming().refNumber == existing().refNumber
+        && incoming().hashId == existing().hashId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewNote', 'reviewedBy', 'updatedAt'])
+        && isAdmin();
+      allow delete: if isVerifiedUser() && isValidId(regId) && isAdmin();
+    }
+
+    match /registration_hashes/{hashId} {
+      allow get: if isValidHashId(hashId);
+      allow list: if false;
+      allow create: if isValidHashId(hashId)
+        && isValidRegistrationHash(incoming())
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidHashId(hashId)
+        && isValidRegistrationHash(incoming())
+        && incoming().refNumber == existing().refNumber
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && isAdmin();
+      allow delete: if isVerifiedUser() && isValidHashId(hashId) && isAdmin();
+    }
+
+    // 8. Immutable Activity Audit Logs
+    match /activity_logs/{logId} {
+      allow get: if isValidId(logId) && isClubMember();
+      allow list: if isClubMember();
+      allow create: if isVerifiedUser() && isValidId(logId) && isValidActivityLog(incoming())
+        && incoming().actorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && isTopBoardOrAdmin();
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // 9. Name-to-Auth Alias Lookup (Single-doc get only, list disabled)
+    match /login_aliases/{aliasKey} {
+      allow get: if isValidId(aliasKey);
+      allow list: if false;
+      allow create: if isVerifiedUser() && isValidId(aliasKey) && isValidLoginAlias(incoming())
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            aliasKey == 'admin'
+            && request.auth.token.email.lower() == 'admin@sivali.club'
+            && incoming().authEmail.lower() == 'admin@sivali.club'
+            && !exists(/databases/$(database)/documents/auth_bootstrap/admin)
+            && existsAfter(/databases/$(database)/documents/auth_bootstrap/admin)
+          )
+        );
+      allow update: if isVerifiedUser() && isValidId(aliasKey) && isValidLoginAlias(incoming())
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow delete: if isVerifiedUser() && isValidId(aliasKey) && isAdmin();
+    }
+
+    // 10. One-Time Initial Admin Claim Lock
+    match /auth_bootstrap/{docId} {
+      allow get: if docId == 'admin';
+      allow list: if false;
+      allow create: if docId == 'admin'
+        && isVerifiedUser()
+        && request.auth.token.email.lower() == 'admin@sivali.club'
+        && isValidAuthBootstrap(incoming())
+        && incoming().claimedByUid == request.auth.uid
+        && incoming().claimedAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // Connection validation probe doc (only test/connection)
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+  }
+}

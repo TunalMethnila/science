@@ -1,0 +1,232 @@
+{
+  "entities": {
+    "SiteConfigPublic": {
+      "title": "SiteConfigPublic",
+      "description": "Public homepage hero, introduction, pillars, featured past highlights, Teachers-in-Charge, and public officer roster.",
+      "type": "object",
+      "properties": {
+        "heroBadge": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "heroTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "heroSubtitle": { "type": "string", "minLength": 1, "maxLength": 320 },
+        "introHeading": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "introParagraphs": { "type": "array" },
+        "pillars": { "type": "array" },
+        "pastHighlights": { "type": "array" },
+        "hideDefaultUpcoming": { "type": "boolean" },
+        "teachersInCharge": { "type": "array" },
+        "officers": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedByUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["introHeading", "introParagraphs", "teachersInCharge", "officers", "updatedAt", "updatedByUid"]
+    },
+    "MemberDirectoryEntry": {
+      "title": "MemberDirectoryEntry",
+      "description": "Authorized club member role assignment keyed by sanitized lowercase email.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "role": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "tier": { "type": "string", "enum": ["admin", "top-board", "committee"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "email", "role", "tier", "createdAt", "updatedAt"]
+    },
+    "ClubEvent": {
+      "title": "ClubEvent",
+      "description": "Public upcoming events, past highlights, and club announcements.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 20 },
+        "category": { "type": "string", "enum": ["upcoming", "past", "announcement"] },
+        "status": { "type": "string", "enum": ["scheduled", "completed", "cancelled"] },
+        "place": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 600 },
+        "imageUrl": { "type": "string", "maxLength": 250000 },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "date", "category", "status", "place", "description", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "PendingProject": {
+      "title": "PendingProject",
+      "description": "Internal planned club project with approval status and venue.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 20 },
+        "place": { "type": "string", "maxLength": 120 },
+        "permission": { "type": "string", "enum": ["approved", "pending", "denied"] },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "date", "place", "permission", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "CompletedProject": {
+      "title": "CompletedProject",
+      "description": "Completed club project record visible in event archives.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 20 },
+        "summary": { "type": "string", "maxLength": 400 },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "date", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "CompletedProjectPhoto": {
+      "title": "CompletedProjectPhoto",
+      "description": "Compressed photo attachment belonging to a completed project.",
+      "type": "object",
+      "properties": {
+        "dataUrl": { "type": "string", "minLength": 10, "maxLength": 450000 },
+        "caption": { "type": "string", "maxLength": 160 },
+        "uploadedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["dataUrl", "caption", "uploadedByUid", "createdAt"]
+    },
+    "BudgetEntry": {
+      "title": "BudgetEntry",
+      "description": "Financial ledger transaction managed by Admin or Treasurer.",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 20 },
+        "type": { "type": "string", "enum": ["add", "remove"] },
+        "amount": { "type": "number" },
+        "description": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "category": { "type": "string", "maxLength": 60 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "updatedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["date", "type", "amount", "description", "updatedBy", "updatedByUid", "createdAt"]
+    },
+    "StudentRegistration": {
+      "title": "StudentRegistration",
+      "description": "Private student membership application with reference ID and approval workflow.",
+      "type": "object",
+      "properties": {
+        "refNumber": { "type": "string", "pattern": "^SJSC-\\d{4}-[A-Z0-9]{4,8}$", "maxLength": 24 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "grade": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "contact": { "type": "string", "minLength": 4, "maxLength": 120 },
+        "interest": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "motivation": { "type": "string", "maxLength": 600 },
+        "guardianConsent": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "reviewNote": { "type": "string", "maxLength": 300 },
+        "reviewedBy": { "type": "string", "maxLength": 100 },
+        "hashId": { "type": "string", "pattern": "^[a-f0-9]{64}$", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["refNumber", "fullName", "grade", "contact", "interest", "guardianConsent", "status", "hashId", "createdAt", "updatedAt"]
+    },
+    "RegistrationHash": {
+      "title": "RegistrationHash",
+      "description": "Privacy-safe duplicate check and status lookup record keyed by SHA-256 of normalized name and contact.",
+      "type": "object",
+      "properties": {
+        "refNumber": { "type": "string", "pattern": "^SJSC-\\d{4}-[A-Z0-9]{4,8}$", "maxLength": 24 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["refNumber", "status", "createdAt", "updatedAt"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Immutable audit log entry recording administrative and operational updates.",
+      "type": "object",
+      "properties": {
+        "action": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "targetType": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "targetSummary": { "type": "string", "minLength": 1, "maxLength": 220 },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "actorRole": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["action", "targetType", "targetSummary", "actorName", "actorRole", "actorUid", "createdAt"]
+    },
+    "LoginAlias": {
+      "title": "LoginAlias",
+      "description": "Maps a normalized member login name to its internal synthetic Firebase Auth identifier.",
+      "type": "object",
+      "properties": {
+        "authEmail": { "type": "string", "minLength": 5, "maxLength": 160 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authEmail", "updatedAt"]
+    },
+    "AuthBootstrap": {
+      "title": "AuthBootstrap",
+      "description": "One-time lock record confirming the initial Admin password has been claimed.",
+      "type": "object",
+      "properties": {
+        "claimed": { "type": "boolean" },
+        "claimedByUid": { "type": "string", "maxLength": 128 },
+        "claimedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["claimed", "claimedByUid", "claimedAt"]
+    }
+  },
+  "firestore": {
+    "/site_config/{configId}": {
+      "schema": { "$ref": "#/entities/SiteConfigPublic" },
+      "description": "Public homepage introduction, teachers, and officers roster."
+    },
+    "/member_directory/{memberKey}": {
+      "schema": { "$ref": "#/entities/MemberDirectoryEntry" },
+      "description": "Authorized member directory keyed by sanitized lowercase email."
+    },
+    "/events/{eventId}": {
+      "schema": { "$ref": "#/entities/ClubEvent" },
+      "description": "Public club events and announcements."
+    },
+    "/pending_projects/{projectId}": {
+      "schema": { "$ref": "#/entities/PendingProject" },
+      "description": "Internal planned projects visible to authenticated club members."
+    },
+    "/completed_projects/{projectId}": {
+      "schema": { "$ref": "#/entities/CompletedProject" },
+      "description": "Completed club projects archive."
+    },
+    "/completed_projects/{projectId}/photos/{photoId}": {
+      "schema": { "$ref": "#/entities/CompletedProjectPhoto" },
+      "description": "Photos attached to a completed project."
+    },
+    "/budget_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/BudgetEntry" },
+      "description": "Club financial ledger entries."
+    },
+    "/registrations/{regId}": {
+      "schema": { "$ref": "#/entities/StudentRegistration" },
+      "description": "Private student membership applications accessible only to Admin."
+    },
+    "/registration_hashes/{hashId}": {
+      "schema": { "$ref": "#/entities/RegistrationHash" },
+      "description": "Privacy-safe duplicate detection and application status lookup index."
+    },
+    "/activity_logs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Immutable club dashboard activity audit trail."
+    },
+    "/login_aliases/{aliasKey}": {
+      "schema": { "$ref": "#/entities/LoginAlias" },
+      "description": "Single-document name-to-auth-alias lookup index (list disabled)."
+    },
+    "/auth_bootstrap/{docId}": {
+      "schema": { "$ref": "#/entities/AuthBootstrap" },
+      "description": "One-time initial Admin claim lock document."
+    }
+  }
+}
